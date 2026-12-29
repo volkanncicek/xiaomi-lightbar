@@ -1,0 +1,5 @@
+BasedOnStyle: Google
+# Lines are not hard-wrapped in this repo.
+ColumnLimit: 0
+DerivePointerAlignment: false
+PointerAlignment: Right

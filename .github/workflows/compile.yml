@@ -2,21 +2,68 @@ name: compile
 
 on:
   push:
+    branches: [main]
   pull_request:
 
+# Nothing by default; reading the checkout is all any job here needs.
+permissions: {}
+
+concurrency:
+  group: compile-${{ github.ref }}
+  # Only a superseded pull-request run is cancelled, so each commit on main keeps its own result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # A dependency change committed without its lockfile update fails instead of re-resolving.
+  UV_LOCKED: "1"
+
 jobs:
-  compile:
+  hooks:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
-      - run: uv sync --locked
-      # The PlatformIO toolchain download dominates a cold run, so it is cached across runs.
-      - uses: actions/cache@v6
+          python-version: "3.13"
+      - run: uv run prek run --all-files --show-diff-on-failure
+
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: ~/.platformio
-          key: platformio-${{ runner.os }}-${{ hashFiles('uv.lock') }}
-      - run: uv run --locked esphome config example/compile-test.yaml
-      - run: uv run --locked esphome compile example/compile-test.yaml
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.13"
+      # The toolchain download dominates a cold run, so it is cached across runs.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/esphome
+          key: esphome-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+      - run: uv run esphome config example/compile-test.yaml
+      - run: uv run esphome compile example/compile-test.yaml
+
+  zizmor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          # Findings fail the job and print in its log; uploading them would need security-events: write.
+          advanced-security: false
