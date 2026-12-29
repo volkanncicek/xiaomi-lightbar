@@ -1,9 +1,10 @@
 #pragma once
 #include <cmath>
 
+#include "esphome/components/button/button.h"
+#include "esphome/components/light/light_output.h"
 #include "esphome/core/component.h"
 #include "esphome/core/log.h"
-#include "esphome/components/light/light_output.h"
 #include "xiaomi_lightbar.h"
 
 namespace esphome {
@@ -23,7 +24,24 @@ class XiaomiLightbarLight : public Component, public light::LightOutput {
 
   void setup() override {
     bar_ = new XiaomiLightbar(serial_, pins_);
-    bar_->begin();
+    if (!bar_->begin()) {
+      ESP_LOGE("xlb", "nRF24 not responding, check the wiring");
+      mark_failed();
+    }
+  }
+
+  void setup_state(light::LightState *state) override { state_ = state; }
+
+  // Binds the bar to this serial. The bar accepts it only in the first seconds after power-up, when it is always lit, and its levels are unknown afterwards, so both are sent again.
+  void pair() {
+    if (is_failed()) return;
+    bar_->pair();
+    is_on_ = true;
+    brightness_ = UNKNOWN_LEVEL;
+    color_temp_ = UNKNOWN_LEVEL;
+    auto call = state_->make_call();
+    call.set_state(true);
+    call.perform();
   }
 
   light::LightTraits get_traits() override {
@@ -50,7 +68,6 @@ class XiaomiLightbarLight : public Component, public light::LightOutput {
       is_on_ = on;
       brightness_ = level;
       color_temp_ = temp;
-      synced_ = true;
       initialized_ = true;
       ESP_LOGD("xlb", "adopt boot state on=%d level=%d temp=%d (no actuation)", on, level, temp);
       return;
@@ -81,23 +98,25 @@ class XiaomiLightbarLight : public Component, public light::LightOutput {
       have_target_ = false;
       return;
     }
-    if (target_brightness_ != brightness_ || !synced_) {
+    if (target_brightness_ != brightness_) {
       bar_->set_brightness(target_brightness_);
       brightness_ = target_brightness_;
       ESP_LOGD("xlb", "sent brightness=%d", brightness_);
       return;
     }
-    if (target_color_temp_ != color_temp_ || !synced_) {
+    if (target_color_temp_ != color_temp_) {
       bar_->set_color_temp(target_color_temp_);
       color_temp_ = target_color_temp_;
       ESP_LOGD("xlb", "sent color_temp=%d", color_temp_);
       return;
     }
-    synced_ = true;
     have_target_ = false;
   }
 
  protected:
+  static constexpr uint8_t UNKNOWN_LEVEL = 0xFF;
+
+  light::LightState *state_{nullptr};
   uint32_t serial_{0};
   XiaomiLightbar::Pins pins_{};
   float cold_mireds_{153};
@@ -105,13 +124,17 @@ class XiaomiLightbarLight : public Component, public light::LightOutput {
   XiaomiLightbar *bar_{nullptr};
   bool is_on_{true};  // the bar powers on ON by default; best assumed-state guess
   bool initialized_{false};
-  bool synced_{false};
   uint8_t brightness_{0};
   uint8_t color_temp_{0};
   bool target_on_{true};
   bool have_target_{false};
   uint8_t target_brightness_{0};
   uint8_t target_color_temp_{0};
+};
+
+class PairButton : public button::Button, public Parented<XiaomiLightbarLight> {
+ protected:
+  void press_action() override { parent_->pair(); }
 };
 
 }  // namespace xiaomi_lightbar

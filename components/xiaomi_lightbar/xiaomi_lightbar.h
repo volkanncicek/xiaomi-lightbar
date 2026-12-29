@@ -14,11 +14,11 @@ class XiaomiLightbar {
 
   XiaomiLightbar(uint32_t serial, const Pins &pins);
 
-  void begin();
-  void pair();                        // bind the bar to this serial; power-cycle the bar first
+  bool begin();  // false when the radio does not answer
+  void pair();   // bind the bar to this serial; power-cycle the bar first
   void toggle();
   void set_brightness(uint8_t level);  // absolute, 0..15
-  void set_color_temp(uint8_t level);  // absolute, 0..15, 0 = coolest
+  void set_color_temp(uint8_t level);  // absolute, 0..15, 0 = warmest
   void brighter(uint8_t steps = 1);
   void dimmer(uint8_t steps = 1);
   void warmer(uint8_t steps = 1);
@@ -26,7 +26,12 @@ class XiaomiLightbar {
 
  private:
   enum class Command : uint8_t {
-    TOGGLE = 1, COOLER = 2, WARMER = 3, BRIGHTER = 4, DIMMER = 5, RESET = 6
+    TOGGLE = 1,
+    COOLER = 2,
+    WARMER = 3,
+    BRIGHTER = 4,
+    DIMMER = 5,
+    RESET = 6
   };
   void send(Command command, uint8_t steps = 0);
   static uint16_t crc16(const uint8_t *data, uint8_t len);

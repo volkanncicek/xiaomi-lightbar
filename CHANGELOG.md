@@ -4,8 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- **`dimmer()` and `warmer()` in the standalone driver went the wrong way.** They sent positive steps, which the bar reads as brighter and cooler. The ESPHome light does not use them and was not affected.
+- **`set_color_temp()` was documented backwards.** Level 0 is the warmest, not the coolest; the behaviour is unchanged.
+- **A radio that does not answer is reported.** The light logs an error and is marked failed instead of silently sending nothing; `begin()` returns `false`.
+- **`serial` is limited to 24 bits.** A longer value was accepted and cut.
+
 ### Added
 
+- **`pair` button.** Pairing the bar needed a separate sketch, because no ESPHome option sent the pairing command.
 - **Releases are created by CI.** A `v*` tag is checked against the version in `pyproject.toml`, compiled, and released with this file's section as its notes.
 - **Dependabot** keeps the GitHub Actions and `uv.lock` current, weekly.
 

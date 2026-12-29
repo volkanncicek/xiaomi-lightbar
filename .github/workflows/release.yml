@@ -4,37 +4,45 @@ on:
   push:
     tags: ["v*"]
 
-permissions:
-  contents: read
+permissions: {}
+
+env:
+  UV_LOCKED: "1"
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          enable-cache: true
-      - run: uv sync --locked
+          persist-credentials: false
+      # No caches here: a release is checked from a clean download, so a poisoned cache cannot reach it.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          python-version: "3.13"
       - name: Check the tag against the version being released
         run: |
           tagged="${GITHUB_REF_NAME#v}"
-          declared="$(uv run python -c 'import tomllib, pathlib; print(tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"])')"
+          declared="$(uv version --short)"
           if [ "$tagged" != "$declared" ]; then echo "Tag $GITHUB_REF_NAME does not match the declared version $declared"; exit 1; fi
       # The compile workflow runs on branch pushes too, but a tag can point at a commit it never checked.
-      - uses: actions/cache@v6
-        with:
-          path: ~/.platformio
-          key: platformio-${{ runner.os }}-${{ hashFiles('uv.lock') }}
-      - run: uv run --locked esphome compile example/compile-test.yaml
+      - run: uv run prek run --all-files --show-diff-on-failure
+      - run: uv run esphome compile example/compile-test.yaml
 
   github-release:
     needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
