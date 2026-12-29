@@ -23,7 +23,7 @@ This is, as far as I know, the first ESPHome component for this bar. It also shi
 
 ### nRF24 module note
 
-Use the **plain nRF24L01+** module (small on-board PCB antenna). Avoid the **+PA/LNA** variant (the larger one with an external antenna): its amplifier overloads the receiver at close range, which is exactly where this project runs (the ESP32 sits next to the bar). Add a `10 µF` capacitor across the module's `VCC`/`GND` for reliability on any variant.
+Use the **plain nRF24L01+** module (small on-board PCB antenna). Avoid the **+PA/LNA** variant (the larger one with an external antenna). It drives the bar, but its amplifier overloads the receiver at close range, so it hears the original remote badly (see Limitations). Add a `10 µF` capacitor across the module's `VCC`/`GND` for reliability on any variant.
 
 Most cheap modules are Si24R1 clones rather than genuine Nordic parts, which is fine here: this project uses raw packets with no auto-ACK and no dynamic payloads, so the clones' known ACK/DPL incompatibility never comes into play.
 
@@ -78,11 +78,13 @@ light:
     miso_pin: 19
     mosi_pin: 23
     restore_mode: ALWAYS_ON
+    pair:
+      name: "Pair"
 ```
 
 Put your WiFi credentials in a `secrets.yaml` next to it (see `example/secrets.yaml.example`), then flash once over USB:
 
-```
+```shell
 esphome run lightbar.yaml
 ```
 
@@ -90,7 +92,7 @@ The device then appears under Home Assistant's ESPHome integration, and later up
 
 ### Pairing
 
-The bar obeys a single controller serial. Pick any 24-bit value for `serial:`. To bind the bar to it, power-cycle the bar and, within about 10 seconds, send a pairing (RESET) command; the bar blinks to confirm. Using an arbitrary serial disables the original rotary remote. To keep the remote working alongside Home Assistant, set `serial:` to the remote's own serial instead (see Limitations).
+The bar obeys a single controller serial. Pick any 24-bit value for `serial:`. To bind the bar to it, power-cycle the bar and press the **Pair** button in Home Assistant within about 10 seconds; the bar blinks to confirm. If it does not blink, power-cycle it again and press the button every two seconds while it starts. Using an arbitrary serial disables the original rotary remote. To keep the remote working alongside Home Assistant, set `serial:` to the remote's own serial instead (see Limitations).
 
 ## Configuration
 
@@ -98,6 +100,7 @@ The bar obeys a single controller serial. Pick any 24-bit value for `serial:`. T
 | --- | --- | --- | --- |
 | `serial` | yes | | 24-bit controller serial the bar is paired to (e.g. `0xABCDEF`). |
 | `ce_pin`, `csn_pin`, `sck_pin`, `miso_pin`, `mosi_pin` | yes | | nRF24 wiring, as GPIO numbers. |
+| `pair` | no | | A button that pairs the bar with `serial`; takes the standard ESPHome `button` options. |
 | `cold_white_color_temperature` | no | `153 mireds` | Coldest colour temperature. |
 | `warm_white_color_temperature` | no | `370 mireds` | Warmest colour temperature. |
 
@@ -113,14 +116,14 @@ The `XiaomiLightbar` class under `components/xiaomi_lightbar/` depends only on t
 XiaomiLightbar bar(0xABCDEF, {4, 5, 18, 19, 23});  // ce, csn, sck, miso, mosi
 
 void setup() {
-  bar.begin();
+  bar.begin();           // false when the radio does not answer
   bar.pair();            // power-cycle the bar first
 }
 
 void loop() {
   bar.toggle();
   bar.set_brightness(10);   // 0..15
-  bar.set_color_temp(3);    // 0..15, 0 = coolest
+  bar.set_color_temp(3);    // 0..15, 0 = warmest
   delay(5000);
 }
 ```
@@ -135,25 +138,17 @@ If you build on this, these are the traps that cost time (all handled here):
 
 - RF24 talks over SPI but does not declare it, and ESPHome 2026.2+ disables Arduino libraries by default, so both `SPI` and `RF24` must be added via `cg.add_library`.
 - Pin a recent RF24 (1.6.x or newer). Older versions lack ESP-IDF component support and fail to build under ESPHome, trying to compile the Raspberry Pi `pigpio` backend.
-- The absolute-set overshoot uses `0xF0`; a smaller value does not force the bar to the extreme and the level lands wrong.
+- The step byte is signed: `0xF0` is -16 steps, enough to reach the minimum from any level, and its sign rather than the command sets the direction. A dim or warm command with a positive step brightens or cools the bar.
 
 ## Limitations
 
 - Control only. The bar sends nothing back, so Home Assistant shows the last command, not the bar's real state; if they drift, toggle once to re-sync.
 - The occasional command is dropped over the one-way radio (more so on cheap clone modules and at distance). The bar's own remote has the same trait.
-- Keeping the original rotary remote alive alongside Home Assistant needs the remote's own serial, obtained by sniffing it. [lightbar2mqtt](https://github.com/ebinf/lightbar2mqtt) does that on the same hardware: flashed with no remote registered, it logs `Ignoring package with unknown serial: 0x...` on serial for every press of the remote. Reliable sniffing needs clean reception, which a +PA/LNA clone at close range does not provide; a plain module is needed for that.
+- Keeping the original rotary remote alive alongside Home Assistant needs the remote's own serial, obtained by sniffing it. [lightbar2mqtt](https://github.com/ebinf/lightbar2mqtt) does that on the same hardware: flashed with no remote registered, it logs `Ignoring package with unknown serial: 0x...` on serial for every press of the remote. A plain module hears the remote best. A +PA/LNA module can read the serial too: unscrew its antenna and hold the remote against the module, since with the antenna on the amplifier overloads the receiver. Trust only packets whose checksum is valid.
 
 ## Development
 
-CI validates and compiles `example/compile-test.yaml` on every push. The same check locally, with the ESPHome version pinned in `uv.lock`:
-
-```bash
-uv sync --locked
-uv run --locked esphome config example/compile-test.yaml
-uv run --locked esphome compile example/compile-test.yaml
-```
-
-On Windows, the compile fails under Git Bash, and under any shell started from it, with `MSys/Mingw is not supported`: ESPHome's ESP-IDF install refuses an MSYS environment.
+CI runs the lint hooks and compiles `example/compile-test.yaml` with the ESPHome version pinned in `uv.lock`; [CONTRIBUTING.md](CONTRIBUTING.md) has the commands.
 
 ## Credits
 

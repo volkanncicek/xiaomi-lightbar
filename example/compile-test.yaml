@@ -23,3 +23,5 @@ light:
     sck_pin: 18
     miso_pin: 19
     mosi_pin: 23
+    pair:
+      name: "Pair"

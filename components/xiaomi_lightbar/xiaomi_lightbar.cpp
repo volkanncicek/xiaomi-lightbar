@@ -14,9 +14,9 @@ constexpr uint8_t REPEAT = 20;  // the bar needs the burst; it dedupes by sequen
 XiaomiLightbar::XiaomiLightbar(uint32_t serial, const Pins &pins)
     : radio_(pins.ce, pins.csn), serial_(serial), pins_(pins) {}
 
-void XiaomiLightbar::begin() {
+bool XiaomiLightbar::begin() {
   SPI.begin(pins_.sck, pins_.miso, pins_.mosi);
-  radio_.begin();
+  if (!radio_.begin()) return false;
   radio_.setChannel(CHANNEL);
   radio_.setDataRate(RF24_2MBPS);
   radio_.setPALevel(RF24_PA_LOW);
@@ -26,6 +26,7 @@ void XiaomiLightbar::begin() {
   radio_.setPayloadSize(PACKET_SIZE);
   radio_.openWritingPipe(WRITE_ADDRESS);
   radio_.stopListening();
+  return true;
 }
 
 void XiaomiLightbar::send(Command command, uint8_t steps) {
@@ -62,14 +63,13 @@ uint16_t XiaomiLightbar::crc16(const uint8_t *data, uint8_t len) {
 
 void XiaomiLightbar::pair() { send(Command::RESET); }
 void XiaomiLightbar::toggle() { send(Command::TOGGLE); }
+// The step byte is signed and its sign, not the command, sets the direction: the bar reads DIMMER +1 as one step up.
 void XiaomiLightbar::brighter(uint8_t steps) { send(Command::BRIGHTER, steps); }
-void XiaomiLightbar::dimmer(uint8_t steps) { send(Command::DIMMER, steps); }
-void XiaomiLightbar::warmer(uint8_t steps) { send(Command::WARMER, steps); }
+void XiaomiLightbar::dimmer(uint8_t steps) { send(Command::DIMMER, -steps); }
+void XiaomiLightbar::warmer(uint8_t steps) { send(Command::WARMER, -steps); }
 void XiaomiLightbar::cooler(uint8_t steps) { send(Command::COOLER, steps); }
 
-// Absolute level from an unknown state: overshoot to the extreme (0xF0, far past
-// max_level so it saturates from any current position), then step back in by the
-// target. A smaller overshoot fails to reach the extreme and the level lands wrong.
+// Absolute level from an unknown state: 0xF0 is -16 steps, one more than the scale holds, so it saturates at the minimum from any position; the second command then steps up to the target.
 void XiaomiLightbar::set_brightness(uint8_t level) {
   if (level > max_level) level = max_level;
   send(Command::DIMMER, 0xF0);
