@@ -8,6 +8,36 @@ The MJGJD01YL is the non-smart light bar: no WiFi, no Bluetooth, normally driven
 
 This is, as far as I know, the first ESPHome component for this bar. It also ships a standalone C++ driver you can use without ESPHome.
 
+## Use juancase's component instead
+
+[juancase/esphome-xiaomi-lightbar-nrf24](https://github.com/juancase/esphome-xiaomi-lightbar-nrf24) does what this ESPHome component does, and it also follows the original remote, relays its commands, calibrates, sends relative steps and runs on ESP8266 and ESP-IDF. My own lamp has used it since November 2026, and the features it has are not going to be rebuilt here. What only this repo has is the [standalone C++ driver](#standalone-use-without-esphome).
+
+The two configurations are not compatible. The pins move out of the light into `spi:` and an `xiaomi_lightbar:` hub:
+
+```yaml
+external_components:
+  - source: github://juancase/esphome-xiaomi-lightbar-nrf24@v1.1.0
+    components: [xiaomi_lightbar]
+
+spi:
+  clk_pin: 18   # sck_pin here
+  miso_pin: 19
+  mosi_pin: 23
+
+xiaomi_lightbar:
+  cs_pin: 5     # csn_pin here
+  ce_pin: 4
+
+light:
+  - platform: xiaomi_lightbar
+    name: "Desk Lightbar"
+    serial: 0xABCDEF
+    pair:
+      name: "Pair"
+```
+
+Keep the same `serial` and the bar should need no new pairing, since it obeys that number. The **Pair** button of this repo's component has not been tried on a real bar.
+
 ## Features
 
 - On/off, brightness, and colour temperature from Home Assistant over the ESPHome native API — no MQTT, no cloud.
