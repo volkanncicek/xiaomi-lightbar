@@ -2,7 +2,7 @@
 
 ## Next
 
-- [ ] **Point the README to juancase's component, then decide on archiving.** [`juancase/esphome-xiaomi-lightbar-nrf24`](https://github.com/juancase/esphome-xiaomi-lightbar-nrf24) does what this component does and also follows the original remote, relays it, calibrates, sends relative steps and runs on ESP8266 and ESP-IDF; the homelab lamp has used it since 2026-11-28. What only this repo has is the standalone C++ driver and a CI compile. The features it has are not rebuilt here. This does not wait for the item below. Next action: add a pointer at the top of the README with a YAML migration example, since the two configs are not compatible (`spi:` and an `xiaomi_lightbar:` hub there, pins under the light here), say there that the `pair` button has not been tried on a bar if that is still so, then decide whether the repo is archived; the recommendation is to archive it.
+- [ ] **Decide whether to archive the repo.** The README points to [`juancase/esphome-xiaomi-lightbar-nrf24`](https://github.com/juancase/esphome-xiaomi-lightbar-nrf24), which does what this component does and more; the homelab lamp has used it since 2026-11-28. What only this repo has is the standalone C++ driver and a CI compile. The recommendation is to archive it, which can be undone. Next action: the owner decides.
 
 ## Later
 
